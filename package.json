@@ -1,0 +1,28 @@
+{
+  "name": "agent-envelope-assurance-sdk",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Application-neutral signed event recording and checkpoint verification using AgentEnvelope.",
+  "types": "./index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "import": "./src/index.js"
+    }
+  },
+  "files": ["src/", "index.d.ts", "examples/cold-chain.js"],
+  "scripts": {
+    "test": "node --test",
+    "demo:cold-chain": "node examples/cold-chain.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "agent-envelope-sdk": "1.4.6"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/BlackBoxEngineering/agent-envelope-assurance-sdk.git"
+  }
+}

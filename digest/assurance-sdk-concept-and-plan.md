@@ -1,6 +1,6 @@
 # AgentEnvelope Assurance SDK: concept and plan
 
-Status: design note; the SDK is not implemented yet.
+Status: design note. The alpha implements signed event recording, a host-backed JSON journal, checkpoint verification and the cold-chain rejection example.
 
 ## Purpose
 
@@ -49,21 +49,19 @@ Untrusted request, tool call, event or scheduled obligation
 Host boundary observes an attempt
                          |
                          v
-AgentEnvelope Assurance SDK
-  - correlation
-  - durable lifecycle
-  - reservation and idempotency
-  - outcome tracking
-  - deadlines and reconciliation
+Assurance records the reported observation before policy checks
                          |
                          v
-AgentEnvelope SDK verifies signed authority
+AgentEnvelope verifies signed authority
                          |
                          v
-Host application decides whether and how to execute
+Trusted evaluator checks current legitimacy when required
                          |
                          v
-Assurance receives outcome and observation records
+Host enforces admission, reservation and execution policy
+                         |
+                         v
+Assurance records the reported decision, outcome and any later observations
 ```
 
 The responsibilities remain distinct:
@@ -71,12 +69,17 @@ The responsibilities remain distinct:
 | Layer | Responsibility |
 |---|---|
 | AgentEnvelope SDK | Derivation, signatures, immutable scope and deterministic authority verification |
-| Assurance SDK | Attempt lifecycle, durable reservation, outcomes, missing expectations and reconciliation |
-| Host application | Domain policy, operational admission and execution of effects |
+| Legitimacy evaluator | Resolves the AgentEnvelope legitimacy reference and assesses current policy, evidence and time |
+| Assurance SDK | Signed event recording, correlation, tamper-evident history and later reconciliation against expectations |
+| Host application | Supplies domain policy and enforces the admission requirements at the execution boundary |
+| Independent witness | Retains attestations over selected Assurance checkpoints |
+| External receipt registry | Provides verifiable inclusion and history for receipts submitted to it |
 | Optional hosted services | Storage, visibility, governance operations and shared infrastructure |
 | Application adapters | Translation between domain events and generic assurance records |
 
-Assurance can consume AgentEnvelope authority and records, but it cannot create, broaden or redefine that authority.
+Assurance reuses AgentEnvelope's canonical encoding, hashing and signatures. The recorder's signature identifies who reported an event. Scope and permission for the original operation are evaluated by the host.
+
+Derivation creates a scoped capability. The relying boundary verifies that authority and enforces required legitimacy before the side effect. `legitimacyRef` is the open handle for present-tense admissibility, evaluated by a trusted local or hosted implementation. Assurance findings can serve as evidence under that policy. The host records authority, legitimacy and execution outcome separately and withholds execution when a required check is denied or unavailable.
 
 ## Lifecycle
 
@@ -84,13 +87,12 @@ The intended baseline sequence is:
 
 ```text
 observe attempt
--> assign correlation identifier
--> record the expected attempt
--> verify AgentEnvelope authority
--> atomically admit and reserve where required
--> host executes or rejects the action
--> record a signed or attested outcome
--> reconcile the complete lifecycle
+-> record observation with a correlation identifier
+-> host verifies AgentEnvelope authority and required legitimacy
+-> record the host's admission or rejection decision
+-> host reserves and dispatches if its policy admits the request
+-> record the reporter's account of what happened
+-> reconcile against expectations when the host has declared them
 ```
 
 Recording begins before AgentEnvelope verification. This is important because malformed commands, invalid signatures, unknown signers, expired authority, scope breakouts and replay attempts may never produce a normal AgentEnvelope action record.
@@ -148,9 +150,9 @@ An authority decision is not an execution outcome.
 
 ### 4. Reservation
 
-Represents an atomic claim on an attempt or externally enforced use allowance.
+The host can report acquiring, releasing or consuming an operational reservation. These events represent the host's statement about the corresponding attempt or use allowance.
 
-It supports:
+The host owns:
 
 - single-consumer admission;
 - duplicate and concurrent-attempt detection;
@@ -158,7 +160,7 @@ It supports:
 - restart-safe ownership;
 - explicit expiry, release or reconciliation rules.
 
-A reservation cannot broaden the underlying AgentEnvelope authority.
+The recorder persists the resulting events so the host can correlate the operation with its own reservation history.
 
 ### 5. Execution transition
 
@@ -173,7 +175,7 @@ At minimum, the lifecycle must distinguish:
 - failed;
 - outcome unknown.
 
-The transition into `started` is significant. A timeout before it can normally be retried according to host policy; a timeout after it may require reconciliation before any retry.
+After dispatch, a missing `started` record can still leave the effect uncertain. A retry requires positive evidence that execution never began or reconciliation under explicit host policy. Recovering an evidence receipt is a separate operation from retrying the effect.
 
 ### 6. Outcome
 
@@ -219,7 +221,7 @@ Findings are assurance evidence, not AgentEnvelope authority decisions.
 
 The Assurance SDK should compose with `agent-envelope-sdk` rather than inventing a second identity or signing system.
 
-Trusted host components can receive narrowly scoped AgentEnvelope authority for operations such as:
+Trusted host components use a dedicated reporting seed with AgentEnvelope's signing primitive. The alpha signs a distinct versioned event type and verifies the signature against the expected reporter address and chain. Example event names include:
 
 - `assurance.attempt.observe`;
 - `assurance.expectation.record`;
@@ -229,9 +231,7 @@ Trusted host components can receive narrowly scoped AgentEnvelope authority for 
 - `assurance.finding.issue`;
 - `assurance.finding.reconcile`.
 
-Resources can bind those permissions to a service, device, workflow, attempt namespace or other host-defined boundary.
-
-The same deterministic derivation, canonical encoding, hashing and signature primitives may be used through AgentEnvelope, with strict purpose and operation separation. An assurance observer key must never be usable to mint or impersonate execution authority.
+The host provisions and trusts reporting keys per boundary. It keeps reporting seeds separate from its operational keys and configures the verifier with independently trusted reporter addresses.
 
 For an invalid or malicious request, the boundary signs a statement equivalent to:
 
@@ -260,12 +260,12 @@ Adapters should translate different environments into the same lifecycle records
 Replaceable ports should cover:
 
 - durable record storage;
-- atomic reservation/locking;
+- exclusive journal writer locking;
 - clocks and deadline scheduling;
 - identifier generation;
 - AgentEnvelope verification and signing;
 - evidence storage;
-- application policy evaluation;
+- references to application policy decisions;
 - external history or evidence providers;
 - publication and witnessing.
 
@@ -288,17 +288,9 @@ The resulting assessment is an assurance decision. It does not revoke or invalid
 
 ## External evidence
 
-MIR or another evidence provider can be integrated through an adapter. External evidence may contribute:
+Assurance retains and reconciles the expected set against received evidence. The executor or designated observer authors the outcome. A registry such as MIR can establish that the corresponding signed receipt was included at a particular checkpoint, and can supply separately scoped cross-boundary history. An independent witness such as Sebbi can attest to an Assurance chain checkpoint. The host retains the records needed to open those commitments and can give an independent archive a scoped evidence pack under its retention policy.
 
-- inclusion and commitment proofs;
-- credential or action history;
-- independent observations;
-- witness receipts;
-- evidence-custody references.
-
-The SDK must preserve source, time, digest, verification status and freshness for each assertion. No external provider becomes an AgentEnvelope issuer merely by supplying assurance evidence.
-
-MIR is therefore a possible adapter, not a core dependency.
+Each evidence type carries its source, time, digest and verification status. A registry lookup, an ingest acknowledgement and a verified inclusion proof are distinct results. A missing outcome at the boundary and a missing expected registry inclusion are distinct findings. Read the [evidence-pack contract draft](evidence-pack-contract.md) for the verification rules and provider boundaries.
 
 ## Explicit non-goals
 
@@ -328,17 +320,17 @@ The Assurance SDK must not:
    
    Pre-verification recording must cap sizes, canonicalise safely, hash before retention where appropriate and avoid placing attacker-controlled text into trusted labels.
 
-3. **Durability before effects**
+3. **Host execution and reporting**
    
-   When an application requires durable coordination, the expected attempt and reservation must be committed before execution begins.
+   The host owns execution policy and any pre-dispatch checks. The recorder returns storage errors so the host can apply its configured reporting policy.
 
-4. **Atomic reservation**
+4. **Atomic journal updates**
    
-   Concurrent workers must not both acquire the same one-use attempt or allowance.
+   Concurrent reporters using the same journal serialize appends or use a store that atomically updates the head and signed records.
 
 5. **Uncertain-outcome barrier**
    
-   If execution may have started, retries must remain blocked until application policy and reconciliation make them safe.
+   The host handles retries and recovery. Reporter events distinguish a confirmed outcome, a confirmed lack of dispatch, and an unknown outcome.
 
 6. **Independent state semantics**
    
@@ -352,24 +344,15 @@ The Assurance SDK must not:
    
    Prefer digests and bounded metadata. Raw payloads and domain evidence should remain under application-controlled retention policy.
 
+9. **Checkpoint custody**
+
+   Keep a hash chain per instrumented boundary from Phase 1. A required witness profile verifies and retains a receipt for a checkpoint covering the declared expectation before dispatch. Independent checkpoints make changes to the committed prefix detectable. A verifier needs the underlying records or a proof to inspect the covered data, and can only assess completeness against a retained expected set.
+
 ## First release scope
 
-The first release should implement the durable execution boundary sometimes described as Row 8:
+The recorder alpha includes a versioned event schema, AgentEnvelope signature creation and verification, a persistent storage interface with a Storage-like adapter, and per-boundary checkpoint verification. The first end-to-end example captures the cold-chain request that stops before hosted verification.
 
-1. versioned attempt identifiers and canonical record schemas;
-2. durable expected-attempt creation;
-3. AgentEnvelope authority-result linking;
-4. atomic attempt/use reservation;
-5. duplicate and concurrent-attempt rejection;
-6. explicit pre-start, started, completed, failed and uncertain states;
-7. signed or AgentEnvelope-verifiable outcome submission;
-8. restart-safe lifecycle recovery;
-9. retry barriers for uncertain outcomes;
-10. deterministic reconciliation and findings;
-11. an in-memory reference adapter for conformance tests;
-12. one durable local adapter suitable for demonstrations.
-
-Missing-observation schedules, cross-attempt evaluators and MIR adapters should follow the durable foundation rather than delaying it.
+The host keeps control of admission, use reservation, retry barriers and execution recovery. Later releases can add expected-record tracking, reconciliation and external evidence adapters.
 
 ## Proposed implementation phases
 
@@ -382,15 +365,13 @@ Missing-observation schedules, cross-attempt evaluators and MIR adapters should 
 - Define storage atomicity requirements.
 - Document what can and cannot be concluded from each record.
 
-### Phase 1: core lifecycle
+### Phase 1: event recorder
 
-- Implement attempt creation and correlation.
-- Add deterministic record hashing.
-- Link AgentEnvelope verification results.
-- Implement atomic reservation and lifecycle transitions.
-- Add outcome submission and reconciliation.
-- Add uncertain-outcome retry barriers.
-- Produce framework-independent conformance tests.
+- Sign and correlate bounded host events with AgentEnvelope.
+- Add deterministic record hashing, per-boundary chains and checkpoint verification.
+- Persist the records and chain head atomically through the store interface.
+- Verify the persisted chain and reporter signatures on reload.
+- Exercise a locally rejected request and its reported outcome in cold-chain.
 
 ### Phase 2: host adapters
 
@@ -398,6 +379,7 @@ Missing-observation schedules, cross-attempt evaluators and MIR adapters should 
 - Implement an MCP adapter.
 - Implement an HTTP middleware adapter if justified by a real integration.
 - Keep storage and signing behind replaceable interfaces.
+- Test optional host-managed witness requirements with a controlled witness implementation before connecting external services.
 
 ### Phase 3: expected observations
 
@@ -409,7 +391,8 @@ Missing-observation schedules, cross-attempt evaluators and MIR adapters should 
 
 - Add application-supplied cross-attempt evaluators.
 - Add provider-neutral external evidence interfaces.
-- Add a MIR adapter only against a stable, verifiable contract.
+- Review the evidence-pack draft with MIR and witness operators before implementing the live adapters.
+- Use MIR for verifiable receipt inclusion and cross-boundary history. Use independent witnesses for checkpoint anchoring and document each deployment's retention policy.
 - Preserve the difference between authority, assurance and final host admission.
 
 ## Factory validation
@@ -450,7 +433,7 @@ No temperature thresholds, engineer workflow or refrigeration policy belongs in 
 
 ## Initial success criteria
 
-The first release is credible when the same assurance core can be used by both Factory and cold-chain without domain branches in the SDK, and the tests demonstrate that it can truthfully answer:
+The first release demonstrates the cold-chain rejection lifecycle using a recorder that accepts host-defined events. Subsequent Factory and cold-chain tests can verify which questions the records and expected set can answer:
 
 - What attempt was observed?
 - What was expected?
@@ -463,4 +446,4 @@ The first release is credible when the same assurance core can be used by both F
 
 The concise architectural statement is:
 
-> AgentEnvelope proves permission. The Assurance SDK preserves the truthful lifecycle of attempts and expected observations. The host application decides and performs the effect.
+> AgentEnvelope verifies scoped authority and provides the legitimacy mechanism. Assurance records and reconciles the attempt lifecycle. The host enforces admission and performs the effect.
