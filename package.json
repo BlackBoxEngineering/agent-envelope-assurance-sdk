@@ -1,6 +1,6 @@
 {
   "name": "agent-envelope-assurance-sdk",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "type": "module",
   "description": "Application-neutral signed event recording and checkpoint verification using AgentEnvelope.",
   "types": "./index.d.ts",
@@ -19,7 +19,7 @@
     "node": ">=18"
   },
   "dependencies": {
-    "agent-envelope-sdk": "1.4.6"
+    "agent-envelope-sdk": "1.4.8"
   },
   "repository": {
     "type": "git",
