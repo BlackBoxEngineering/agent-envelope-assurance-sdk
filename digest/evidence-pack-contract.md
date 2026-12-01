@@ -2,7 +2,7 @@
 
 Draft for technical review. The alpha implements signed events, their journal, version 1 chain entries and checkpoints. The pack and provider interfaces are proposed.
 
-This is the provider-neutral design. The [MIR integration profile](../evidence-pack-contract.md) and [review response](evidence-pack-review-response.md) develop its provider-specific requirements. Both remain drafts for agreement.
+This is the provider-neutral design. The [MIR integration profile](../evidence-pack-contract.md) develops its provider-specific requirements and remains a draft for agreement.
 
 ## Who supplies each fact
 
@@ -48,6 +48,8 @@ Use a versioned manifest that binds each included artifact by digest. The exact 
 Keep provider status separate from local lifecycle state. An ingest acknowledgement confirms provider acceptance. A verified inclusion proof establishes inclusion under the checked checkpoint. Timeout, lookup failure, and an unverified proof leave inclusion unresolved. For a `MISSING` finding, identify what was expected, who was meant to observe it, the cutoff, and the records actually available for comparison. A missing provider commitment needs an independently retained expected set and appropriate evidence about the provider's covered set. A failed point lookup alone leaves it unresolved.
 
 Local non-arrival and registry absence are distinct findings. A report received locally remains received even if its inclusion proof is unavailable. A signed provider completeness declaration authenticates that declaration; define any additional coverage evidence before treating it as a mathematical absence proof. Keep the underlying statements separate from the verifier's results for signatures, inclusion, witnessing and anchoring.
+
+The MIR profile supports positive inclusion proofs plus asserted event-type coverage, with no mathematical non-inclusion proof. The declaration is not the host's fine expected set or a complete registry inventory. Expected items not matched by verified inclusions remain unresolved on the registry dimension; local non-arrival is evaluated separately. Receipt-specific inclusion evidence is to be collected from an authenticated signed export. Its exact format and valid fixture remain outstanding. These are design boundaries; adapter guarantees require verified conformance artifacts.
 
 External anchor profiles identify the exact target bytes, network, proof scheme and confirmation/finality rules. The host may require one approved anchor or several. Bitcoin/OpenTimestamps and a potential Ethereum profile are separate verification mechanisms; neither is required by the core. Ethereum support is proposed, not implemented.
 

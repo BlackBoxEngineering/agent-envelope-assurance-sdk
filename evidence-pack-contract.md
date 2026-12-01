@@ -1,9 +1,9 @@
 # Evidence-Pack Contract v0.1 (review draft)
 ## MIR witnessing adapter <-> AgentEnvelope Assurance SDK
 
-Initial draft by Richard Whitney / MIR, 2026-11-27. Amended on the AgentEnvelope side on 2026-12-01 for joint review with Richard and Justin Dobson. Design work: this is not an implemented wire format or an agreed release specification.
+Initial draft by Richard Whitney / MIR, 2026-11-27. Amended on the AgentEnvelope side on 2026-12-01 for joint review with Richard and Justin Dobson. Design work: this is not an implemented wire format or an agreed release specification. Provider proof schemas and conformance fixtures remain outstanding.
 
-The [provider-neutral contract](digest/evidence-pack-contract.md) defines the wider Assurance boundary. This document proposes the MIR integration profile. `mir.evpack.v1` remains a proposed identifier; encoding, proof schemas and conformance fixtures must be agreed before freezing it. The [review response](digest/evidence-pack-review-response.md) records changes and provider questions.
+The [provider-neutral contract](digest/evidence-pack-contract.md) defines the wider Assurance boundary. This document proposes the MIR integration profile. `mir.evpack.v1` remains a proposed identifier; encoding, proof schemas and conformance fixtures must be agreed before freezing it. Sections 9 and 10 define acceptance examples and outstanding integration requirements.
 
 ## 0. Purpose
 
@@ -57,9 +57,13 @@ Local arrival and registry inclusion are separate dimensions:
 | The exact receipt has a valid inclusion proof under the required registry checkpoint | Inclusion is verified for that receipt and checkpoint. |
 | A receipt arrived locally but its proof is pending, unavailable or invalid | Preserve local arrival. Registry inclusion is unresolved or its supplied evidence is invalid; the local report is not missing. |
 | Registry evidence covers only part of the required set | Registry absence remains unresolved. Inclusion proofs for other items do not establish this item's absence. |
-| Sufficient evidence covers the complete declared registry set and excludes the expected item | A scoped registry-absence finding may be recomputed, subject to the proof's actual completeness guarantees and matching rules. |
+| MIR supplies positive inclusion proofs plus its event-type coverage declaration | Verify the supplied inclusions. Carry coverage as a registry assertion; this combination does not establish absence of other items. |
 
-A registry-absence profile must define coverage, subject/boundary selection, pagination, cutoff, canonical matching and completeness verification. A registry-signed completeness declaration authenticates that declaration; it does not by itself mathematically establish that nothing was withheld. The MIR mechanism remains an open question in section 10.
+The MIR profile supplies positive inclusion proofs and an asserted coverage declaration; it does not supply or plan a mathematical non-inclusion proof. Coverage describes the event types the declaring party undertakes to submit, not the host's fine-grained expected set or a complete inventory of registry entries. Any export completeness claim remains a registry assertion. Authentication of such a declaration, where supplied, does not establish that nothing was withheld.
+
+The host owns the expected set and local arrival evidence. Subtracting expectations matched by verified inclusions from that expected set produces items whose inclusion has not been verified at the cutoff. It must not silently become either local MISSING or proven registry absence. A report can have arrived locally, and even be included in MIR, while its proof is unavailable to the verifier. Retain the declared matching rules, cutoff, proof-collection scope and unresolved items alongside the result.
+
+Coverage declarations remain ASSERTED; signature verification does not promote their content to VERIFIED: declaration authenticity, completeness and independent witnessing are different claims. The route, declaration author, exact schema and signature coverage require conformance fixtures. This MIR profile does not support cryptographic registry-absence verification.
 
 Set commitments require the underlying sets or sufficient disclosures for comparison. Preserve when and by whom an expectation was declared. If policy requires evidence that it preceded dispatch, independently retain or witness that commitment before dispatch; a later pack cannot establish this retroactively.
 
@@ -99,6 +103,8 @@ For existing Assurance records, retain the `EventRecord` and verify it against t
 | Expectations | Full bounded expected set initially, its commitment, declaration provenance, matching rules, deadlines and designated observers. Selective disclosure needs separate coverage guarantees. |
 | Observed/arrived set | Original signed records or sufficient disclosures, selection criteria and observation coverage. A hash alone cannot reproduce a finding. |
 | Finding | Author, expected/observed set digests, scope, cutoff, policy/algorithm version, result and unresolved inputs. Keep local lifecycle separate from provider status. |
+| Registry coverage declaration | Original declaration and its author, event-type scope, applicable interval/cutoff if provided, provenance and any signature. Carry as ASSERTED. It is neither the expected set nor a complete registry inventory. Its exact MIR schema remains to be supplied. |
+| Inclusion reconciliation | Expectations matched by verified inclusion evidence and expectations still unresolved at the cutoff, under explicit matching rules. Do not relabel the latter as proven registry absence. |
 | Assurance chain evidence | Entries and records from genesis through the selected checkpoint initially, including any independently retained/witnessed checkpoint. A compact alternative needs equivalent, versioned guarantees. |
 
 ### 4.4 MIR inclusion and checkpoints
@@ -108,7 +114,7 @@ For existing Assurance records, retain the `EventRecord` and verify it against t
 | Receipt-to-leaf binding | Exact schema, canonical preimage and record-digest field. Correlation alone is insufficient. |
 | Leaf and Merkle path | Supported scheme, salt, disclosed leaf inputs, leaf hash and path ordering/index data required by that scheme. |
 | Checkpoint | Complete hash inputs for its declared scheme and required chain evidence to an explicitly trusted or independently anchored position. |
-| Export provenance | Exact signed bytes, signature scheme/signature and pinned key binding when a signed export is used. Verify coverage of included artifacts. |
+| Export provenance | Receipt-specific leaf/path evidence is delivered inside an authenticated signed export under the proposed MIR profile. Retain exact signed bytes, signature scheme/signature and pinned key binding; verify which artifacts the signature covers. Export authentication does not establish completeness. |
 
 The [MIR walk spec](https://mir.events/v1/transparency/walk/spec) publishes these ordered tip fields, joined with `:` and hashed as SHA-256 over UTF-8:
 
@@ -123,7 +129,7 @@ A disclosed salt enables recomputation but does not guarantee resistance to gues
 
 Retain provider/profile version, target chain and exact tip, witness identity, original proof artifact, signature/inclusion material where applicable, and distinct submission/witness times. Verify under independently configured trust material. Do not describe a witness as co-signing a root unless its actual protocol does so.
 
-MIR's [held tips endpoint](https://mir.events/v1/transparency/held/tips) reports peer tips held by MIR. It is not the independent witness's proof of a MIR tip. Its response also says those observations are not sealed into MIR's Merkle root. Obtain witness-origin evidence for the exact target.
+MIR's [held tips endpoint](https://mir.events/v1/transparency/held/tips) reports peer tips held by MIR. It is not the independent witness's proof of a MIR tip. Its response also says those observations are not sealed into MIR's Merkle root. Obtain witness-origin evidence for the exact target. Public Contract and Sebbi are candidate sources. Each supported witness profile must define target binding, witness identity, clock semantics, retained bytes and verification method. The source must be independent of MIR; a provider assertion alone does not establish immutability or independent control.
 
 For Sebbi's signed lane, use a separately scoped Ed25519 key. Justin's clarification and the [signed-lane spec](https://sebbi.pro/x/signed/spec) require UTF-8 with LF separators and no trailing newline:
 
@@ -161,7 +167,7 @@ Separate ingestion, proof collection and pack assembly. A read-only collector ca
 | Interface or artifact | Use or outstanding requirement |
 |---|---|
 | `/v1/transparency/checkpoints/:seq` | Checkpoint metadata. The response checked on 2026-12-01 did not include a receipt-specific leaf/path. |
-| MIR receipt proof/export interface | Richard to specify lookup, authorization, binding, schema and coverage. Internal `checkpointCrypto` machinery is not a public adapter interface. |
+| MIR receipt proof/export interface | Per-receipt leaf/path evidence is collected through an authenticated signed export. The MIR profile does not provide anonymous per-receipt lookup. Exact route, authorization, record selection, binding, schema and signature coverage remain outstanding. Internal `checkpointCrypto` machinery is not a public adapter interface. |
 | `/v1/transparency/checkpoints/:seq/proof` | Anchor artifact where available. Missing/pending artifacts do not establish anchoring. |
 | `/v1/transparency/tip`, checkpoint pagination and `/walk/spec` | Collect chain metadata and apply supported rules. A fetched head is not automatically an independent trust anchor. |
 | Witness-origin proof interface | Agree lane, exact-target lookup, proof format and trust binding with Justin/Richard. MIR's held-peer list cannot replace it. |
@@ -207,7 +213,7 @@ Use the simulator's signed eight-hour defrost request under one-hour authority f
 
 Retain a pack and verify its records, local chain, registry bindings and configured external proofs. Verify again with MIR unavailable to exercise retained evidence. Later anchoring must not change event timestamps.
 
-For a separate expectation case, declare observation X due at 09:15, omit its local arrival and reconcile at an explicit cutoff. Record scoped local MISSING. Without registry coverage, registry absence stays unresolved. A later arrival creates a late/reconciliation event and new finding, not a rewritten history.
+For a separate expectation case, declare observation X due at 09:15, omit its local arrival and reconcile at an explicit cutoff. Record scoped local MISSING. Positive inclusion proofs and asserted event-type coverage do not prove registry absence. Also exercise a report that arrived locally but whose inclusion proof is unavailable: preserve arrival and report inclusion as unresolved. A later arrival creates a late/reconciliation event and new finding, not a rewritten history.
 
 For an illustrative recovery timeline, record the 09:14 excursion and 09:21 recovery separately. Sealing, witness observations and confirmed anchoring occur at their actual later times. A statement describing 09:21 recovery cannot honestly be a contemporaneous 09:14 observation.
 
@@ -223,12 +229,12 @@ These are AgentEnvelope-side proposals for agreement:
 | Schemes | Provider-neutral outer semantics, explicit MIR profile and independently versioned proof schemes, accepted through known versions and fixtures. |
 | Anchors | Optional typed evidence with host-selected requirements. Preserve Bitcoin/OpenTimestamps support as the existing provider path; design Ethereum verification separately. |
 
-Before implementing the MIR adapter, Richard needs to confirm:
+Before implementing the MIR adapter, the following artifacts and details remain outstanding:
 
 1. Exact receipt digest and leaf preimage, submission/lookup/proof interfaces, authorization and deduplication.
-2. Complete bounded-set/absence evidence, distinguishing cryptographic guarantees from signed completeness assertions.
-3. Signed-export format, historical key bindings, signature coverage and scheme fixtures.
-4. Witness-origin proof route/format for MIR checkpoints, separately from direct Assurance witnessing; coordinate with Justin.
+2. Event-type coverage declaration route/schema, declaring identity, scope, validity interval and any signature. Preserve unresolved inclusion findings separately from local MISSING; mathematical non-inclusion proofs are outside this profile.
+3. Authenticated signed-export route/format, historical key bindings, signature coverage and a valid anonymized fixture mapping one original signed receipt through its digest, leaf and path to a checkpoint, with reproducible verification steps.
+4. Witness-origin proof route/format for MIR checkpoints, separately from direct Assurance witnessing; define the selected witness provider profile.
 5. Exact anchor target bytes, status schema and a completed OpenTimestamps fixture with verification instructions; whether Ethereum support is desired.
 6. Standing algorithm, subject semantics (`partnerTierAtEvent` versus actor tier), history and export coverage.
 
@@ -238,4 +244,4 @@ The Assurance alpha implements signed events, host-backed persistent journals, c
 
 Read-only checks on 2026-12-01 covered MIR's walk spec, checkpoint metadata and held-peer response. Checkpoints 6490 and 6491 recomputed under `mir.chain.v3`; 6490 had a nonzero evaluation count. This establishes sampled hash calculations, not receipt inclusion, witness-proof validity, Bitcoin confirmation or export completeness.
 
-Richard's original draft describes further MIR features as live. Their bindings and proof formats in section 10 require confirmation and retained conformance artifacts before becoming adapter guarantees. Narrative commitments remain planned. See the [review response](digest/evidence-pack-review-response.md) for requested evidence and integration cases.
+The bindings and proof formats in section 10 require retained conformance artifacts before becoming adapter guarantees. Narrative commitments remain planned.
