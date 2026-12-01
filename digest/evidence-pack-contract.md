@@ -2,7 +2,7 @@
 
 Draft for technical review. The alpha implements signed events, their journal, version 1 chain entries and checkpoints. The pack and provider interfaces are proposed.
 
-This is the provider-neutral design. The [MIR integration profile](../evidence-pack-contract.md) develops its provider-specific requirements and remains a draft for agreement.
+This is the provider-neutral design. The [MIR integration profile](mir-evidence-pack-contract.md) develops its provider-specific requirements and remains a draft for agreement.
 
 ## Who supplies each fact
 

@@ -3,7 +3,7 @@
 
 Initial draft by Richard Whitney / MIR, 2026-11-27. Amended on the AgentEnvelope side on 2026-12-01 for joint review with Richard and Justin Dobson. Design work: this is not an implemented wire format or an agreed release specification. Provider proof schemas and conformance fixtures remain outstanding.
 
-The [provider-neutral contract](digest/evidence-pack-contract.md) defines the wider Assurance boundary. This document proposes the MIR integration profile. `mir.evpack.v1` remains a proposed identifier; encoding, proof schemas and conformance fixtures must be agreed before freezing it. Sections 9 and 10 define acceptance examples and outstanding integration requirements.
+The [provider-neutral contract](evidence-pack-contract.md) defines the wider Assurance boundary. This document proposes the MIR integration profile. `mir.evpack.v1` remains a proposed identifier; encoding, proof schemas and conformance fixtures must be agreed before freezing it. Sections 9 and 10 define acceptance examples and outstanding integration requirements.
 
 ## 0. Purpose
 
