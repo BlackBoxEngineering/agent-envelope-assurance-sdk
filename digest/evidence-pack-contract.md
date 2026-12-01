@@ -2,6 +2,8 @@
 
 Draft for technical review. The alpha implements signed events, their journal, version 1 chain entries and checkpoints. The pack and provider interfaces are proposed.
 
+This is the provider-neutral design. The [MIR integration profile](../evidence-pack-contract.md) and [review response](evidence-pack-review-response.md) develop its provider-specific requirements. Both remain drafts for agreement.
+
 ## Who supplies each fact
 
 | Source | Evidence it supplies | Verification scope |
@@ -45,6 +47,10 @@ Use a versioned manifest that binds each included artifact by digest. The exact 
 
 Keep provider status separate from local lifecycle state. An ingest acknowledgement confirms provider acceptance. A verified inclusion proof establishes inclusion under the checked checkpoint. Timeout, lookup failure, and an unverified proof leave inclusion unresolved. For a `MISSING` finding, identify what was expected, who was meant to observe it, the cutoff, and the records actually available for comparison. A missing provider commitment needs an independently retained expected set and appropriate evidence about the provider's covered set. A failed point lookup alone leaves it unresolved.
 
+Local non-arrival and registry absence are distinct findings. A report received locally remains received even if its inclusion proof is unavailable. A signed provider completeness declaration authenticates that declaration; define any additional coverage evidence before treating it as a mathematical absence proof. Keep the underlying statements separate from the verifier's results for signatures, inclusion, witnessing and anchoring.
+
+External anchor profiles identify the exact target bytes, network, proof scheme and confirmation/finality rules. The host may require one approved anchor or several. Bitcoin/OpenTimestamps and a potential Ethereum profile are separate verification mechanisms; neither is required by the core. Ethereum support is proposed, not implemented.
+
 The verifier checks disclosed record digests and signatures, chain linkage and the retained checkpoint, and each provider proof under locally configured trust material. It then computes the reconciled result for the specified scope. If a required record is unavailable or the pack covers only part of the expected set, the reviewer reports the missing verification inputs and limits the conclusion to the available scope.
 
 ## Witness policies
@@ -57,6 +63,8 @@ The core supports local verification. A host may choose an independent checkpoin
 For Sebbi, the signed lane accepts an Ed25519 statement binding chain name, bare tip and epoch seconds to the enrolled key. Use a separately scoped, host-controlled key and verify the trust binding for the chain name. The statement signs the tip directly. To verify height, inspect the chain entry committed by that tip. The submitted timestamp remains the publisher's claim. The adapter must verify the returned witness evidence for the exact tip, and distinguish provider receipt time from a later independently verified time anchor. Its per-chain sequence counts accepted witness submissions. Strictly increasing integer seconds limit one chain name to one submitted checkpoint per timestamp, so a required profile must account for queueing or batching compatible expectations into a checkpoint before any of them dispatches. See the [signed submission specification](https://sebbi.pro/x/signed/spec).
 
 A host that opts in to publish a current tip can expose `{ tip, height, time }` under an opaque chain alias. A public tip discloses update timing and height, even when it carries no record payloads. Peer polling, reciprocal witnessing, roster publication and Bitcoin proof confirmation are deployment choices with their own trust and verification requirements. Open-lane endpoint observations and confirmed Bitcoin anchoring are distinct evidence types. See the [witness specification](https://sebbi.pro/x/witness/spec).
+
+Justin's signed-lane clarification requires the exact lowercase enrolled name and a submission timestamp within 900 seconds behind and 120 seconds ahead of the provider clock, strictly greater than the last accepted timestamp for that name. Sign UTF-8 `aileash-signed-v1`, chain name, bare lowercase tip and integer Unix seconds as four LF-separated lines with no trailing newline. Re-sign stale submissions without changing the original events or checkpoint. Bind the provider alias explicitly rather than changing an existing Assurance chain ID. The publisher's signature does not replace verification of returned witness evidence; see the integration profile for the proposed retry and proof requirements.
 
 ## MIR adapter review
 

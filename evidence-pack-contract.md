@@ -1,191 +1,241 @@
-# Evidence-Pack Contract v0.1 (first cut)
+# Evidence-Pack Contract v0.1 (review draft)
 ## MIR witnessing adapter <-> AgentEnvelope Assurance SDK
 
-Drafted 2026-11-27 (Phoenix), for Matthew McPhillips. Design work, not a build. Pre-validation, mine to revise with you.
+Initial draft by Richard Whitney / MIR, 2026-11-27. Amended on the AgentEnvelope side on 2026-12-01 for joint review with Richard and Justin Dobson. Design work: this is not an implemented wire format or an agreed release specification.
 
-Scheme tag proposed: `mir.evpack.v1`.
+The [provider-neutral contract](digest/evidence-pack-contract.md) defines the wider Assurance boundary. This document proposes the MIR integration profile. `mir.evpack.v1` remains a proposed identifier; encoding, proof schemas and conformance fixtures must be agreed before freezing it. The [review response](digest/evidence-pack-review-response.md) records changes and provider questions.
 
----
+## 0. Purpose
 
-## 0. One line
+An evidence pack lets a reviewer verify identified reporters' statements, the commitments that bind them, and supplied inclusion, witness and anchor evidence. Physical outcomes remain reports from executors or observers. A reconciliation finding is reproducible only within its declared scope and from sufficient disclosed inputs.
 
-An evidence pack is a portable, offline-verifiable bundle that lets a third party -- an insurer, counsel, a regulator, a counterparty -- check what an agent did, without trusting either of us. This contract fixes, field by field, what each entry may **assert** (a sealed claim) versus what it can only **prove was included** (a mathematical fact about the record). The rule the whole thing serves, and your rule first: the pack never claims more than the registry runs.
+Inclusion must never promote a reported effect into an independently established physical fact. Verification depends on explicit trust material, supported cryptographic schemes and retained evidence.
 
----
+## 1. Responsibilities
 
-## 1. The three layers, and who owns what
+| Component | Responsibility |
+|---|---|
+| AgentEnvelope verifier and required legitimacy evaluator | Check signed authority and current admissibility for a bound action. An envelope identifier alone is a reference, not evidence that these checks passed. |
+| Host application | Declare expectations, instrument the boundary, enforce admission and execution policy, and retain operational state and evidence. |
+| Executor or designated observer | Report outcomes under its configured reporting identity. Observation quality and independence depend on deployment. |
+| Assurance SDK | Record host-supplied events with signed provenance and linked journal entries. Proposed reconciliation compares declared expectations with evidence under a versioned policy. |
+| MIR | Supply registry inclusion evidence and associated history, and artifacts or references for external witnessing and anchoring. It does not author host outcome statements or make execution decisions. |
+| Independent witness, including Sebbi where configured | Attest to a specified commitment under a defined profile. Custody covers only artifacts actually retained; retaining a tip does not imply custody of the underlying journal. |
 
-- **AgentEnvelope** -- proves permission, before the act. Out of this contract's scope except as a referenced input (an envelope id the pack can carry but does not re-derive).
-- **Assurance SDK (yours)** -- owns the attempt lifecycle and reconciliation: the expected-set, the arrived-set, and the MATCH / MISSING / EXTRA verdict. It observes effects and signs outcomes.
-- **MIR, the registry (mine)** -- owns inclusion, witnessing, external anchoring, and standing over time. It proves a signed receipt made it into a committed set, witnesses its own chain independently, anchors that chain outside itself, and carries the actor's standing. It never authors a receipt and never custodies your logs.
+Registry operations stay with MIR. The adapter collects evidence and the verifier checks it locally. A successful API response is not proof verification.
 
-The adapter calls the registry; the registry's logic stays registry-side. The evidence pack is the wire format between your layer and mine.
+The Assurance core remains usable without MIR, a witness or a blockchain. A host may require external evidence under its policy. Direct witnessing of an Assurance checkpoint and external witnessing of a MIR checkpoint have different targets and must be identified separately.
 
----
+## 2. Asserted statements and verified properties
 
-## 2. The governing distinction: ASSERTED vs PROVEN
+Keep ASSERTED versus PROVEN at the level of a specific claim. Do not give an entire compound field a blanket truth label. The producer supplies statements and artifacts; the verifier determines which properties those artifacts establish.
 
-Every field in the pack carries exactly one **truth type** and declares it inline. There are two, and one has two forms.
+| Claim or property | Meaning after the required checks |
+|---|---|
+| Reported outcome, identity description or event time | An assertion by its author. Inclusion does not establish its real-world truth. |
+| Signature validity | The signed bytes verify under a specified key and scheme. Attribution to a trusted reporter requires an independently configured key binding. |
+| Digest or chain binding | Disclosed bytes match a digest, or entries form the specified chain. This alone does not establish that others received the same history. |
+| Registry inclusion | The exact bound leaf belongs to a particular root under the verified leaf/path rules. Root authenticity and external anchoring are separate checks. |
+| Witness evidence | The specified witness attested to the exact target under the checked profile and trust binding. Its clock supplies a distinct source of time evidence. |
+| External anchor | A verified proof links the target to an identified external chain position under the applicable confirmation or finality policy. |
+| Derived result | The result follows from disclosed inputs and an identified algorithm. This does not certify the reports' physical truth or completeness. |
 
-**ASSERTED** -- a claim made by a party (the operator, the executor, your assurance layer, the member). The registry *seals* it: it binds the exact bytes to a timestamp and a committed set, so the claim becomes tamper-evident and cannot be backdated. The registry does **not** vouch for the claim's truth.
-- Guarantee: *this exact statement existed at time T and has not changed since.*
-- Non-guarantee: *this statement is true.*
+Provider labels such as `announced`, `pending` or `upgraded` are reported state, not verifier conclusions. Distinguish verified, invalid, unavailable and unsupported evidence. Missing optional evidence does not invalidate a valid local journal; unmet required evidence prevents the corresponding policy from passing.
 
-**PROVEN** -- a fact about the record itself, checkable by anyone against public tips with no trust in the registry or the operator. Two forms:
-- **Inclusion / witness / anchor** -- Merkle inclusion in a committed root, an independent witness co-signing that root, an external timestamp anchoring it. Pure math and third-party attestation.
-- **Derived** -- the registry's deterministic computation over the included events (standing / tier, from event count + history age). Reproducible from the record by anyone. It is evidence of what happened over time, never a judgment that the entity is trustworthy.
+Separate event time, receipt time, seal time, witness time and anchor evidence. Reporter/registry timestamps remain assertions unless a selected proof authenticates them. An anchor establishes a bound under its own time model, not an exact physical event time. A later anchor cannot retrospectively establish pre-dispatch witnessing.
 
-**The hard rule: the registry never promotes an ASSERTED field into a PROVEN one.** An observed effect, a reconciliation verdict, a description, an identity -- these stay assertions no matter how perfectly they are sealed. Sealing proves *when it was said and that it is unchanged*, never *that it is so*.
+## 3. Reconciliation and MISSING
 
----
+An expectation names the expected item, matching criteria, responsible boundary or observer, deadline and applicable policy. A finding names the expected set, evidence available by a declared cutoff, and that evidence's coverage.
 
-## 3. The MISSING problem -- why neither layer finds the omission alone
+Local arrival and registry inclusion are separate dimensions:
 
-This is the part the whole collaboration turns on, so the pack represents it explicitly.
+| Situation | Permitted conclusion |
+|---|---|
+| A matching report arrived at the designated boundary by its deadline | The local expectation is satisfied under its matching policy; physical content remains asserted. |
+| The boundary reports no matching arrival by the deadline | A scoped local MISSING finding may be recorded. Its provenance and disclosed inputs can be checked; it does not establish that no event occurred elsewhere. |
+| The exact receipt has a valid inclusion proof under the required registry checkpoint | Inclusion is verified for that receipt and checkpoint. |
+| A receipt arrived locally but its proof is pending, unavailable or invalid | Preserve local arrival. Registry inclusion is unresolved or its supplied evidence is invalid; the local report is not missing. |
+| Registry evidence covers only part of the required set | Registry absence remains unresolved. Inclusion proofs for other items do not establish this item's absence. |
+| Sufficient evidence covers the complete declared registry set and excludes the expected item | A scoped registry-absence finding may be recomputed, subject to the proof's actual completeness guarantees and matching rules. |
 
-- Your assurance layer **declares what was expected** (the expected-set for an attempt, a session, a window).
-- The registry **proves what was included, and when** (an inclusion proof per receipt, bound to a checkpoint time).
-- A **MISSING** finding is: *expected by assurance* AND *no inclusion proof in the registry*.
+A registry-absence profile must define coverage, subject/boundary selection, pagination, cutoff, canonical matching and completeness verification. A registry-signed completeness declaration authenticates that declaration; it does not by itself mathematically establish that nothing was withheld. The MIR mechanism remains an open question in section 10.
 
-Why neither side can author it alone:
-- The **registry alone cannot declare MISSING.** It does not hold your expected-set, and absence of a record is not evidence that an action happened and went unrecorded. (Absence of history is never, by itself, a finding -- the same neutrality rule the registry sells.)
-- The **assurance layer alone cannot make the negative durable.** Its attempt log is a single instrumented boundary; "we have no record" from the party being questioned is the exact evidence an outsider discounts.
+Set commitments require the underlying sets or sufficient disclosures for comparison. Preserve when and by whom an expectation was declared. If policy requires evidence that it preceded dispatch, independently retain or witness that commitment before dispatch; a later pack cannot establish this retroactively.
 
-So **MISSING is your verdict, resolved against my inclusion proofs.** The pack must carry both halves and label them: the expected-set (ASSERTED, yours), the inclusion proofs for what did land (PROVEN, mine), and the verdict computed from the gap (ASSERTED-derived, yours). Neither of us finds the omission alone, and the pack shows exactly that.
+`MATCH`, `MISSING` and `EXTRA` are scoped comparison findings, not a complete execution lifecycle. Preserve late arrivals, duplicates, conflicting reports and uncertain execution where relevant. Later evidence produces a new finding with a new cutoff referencing the earlier finding, without rewriting the journal.
 
----
+Assurance can reconcile locally without MIR. External evidence can strengthen a disclosed finding. A missing report or unresolved proof must never by itself authorize retrying the physical action.
 
-## 4. The pack (fields)
+## 4. Proposed pack contents
 
-Grouped by source layer. Each field names its truth type, what the registry guarantees, and -- just as load-bearing -- what it does not.
+These tables specify meanings, not a finalized JSON schema. Use a versioned manifest binding every artifact by digest, type and role. Agree canonical encoding, digest domains, signature coverage, field types and size limits before implementation. Cross-check references so a valid proof for one receipt cannot be substituted for another.
 
-### 4.1 Envelope / meta
-| Field | Source | Truth type | Registry guarantees | Registry does NOT |
-|---|---|---|---|---|
-| `pack.scheme` | contract | meta | `mir.evpack.v1`; unknown schemes rejected | -- |
-| `pack.subject` | operator | ASSERTED | the hashed subject ref was the one recorded at T | that the hash maps to a real-world entity (identity integrity is the operator's) |
-| `pack.actorType` | operator | ASSERTED | the declared actor type was recorded at T | the classification is correct |
-| `pack.envelopeId` | AgentEnvelope | ASSERTED (ref) | this envelope id was carried alongside the receipt | that permission was validly granted (that is AgentEnvelope's proof, not mine) |
+### 4.1 Scope and authority references
 
-### 4.2 Action / receipt (executor, via your SDK)
-| Field | Source | Truth type | Registry guarantees | Registry does NOT |
-|---|---|---|---|---|
-| `receipt.payloadHash` | executor | ASSERTED + PROVEN-inclusion | these exact receipt bytes were committed at T | that the described effect actually occurred |
-| `receipt.signature` | executor | ASSERTED | the executor signed these bytes | that the signer is who they claim (key custody is the executor's) |
-| `receipt.observedEffect` | executor | ASSERTED | the effect-description existed and is unchanged | that the world matched the description |
+| Field group | Required meaning and boundary |
+|---|---|
+| Pack identity and schemes | Pack ID, profile/version and explicit proof schemes. Unsupported mandatory schemes prevent verification of the corresponding claim. |
+| Scope | Boundary/chain IDs, identified attempts or bounded incident window, evidence cutoff and reconciliation policy version. |
+| Subject and actor | Opaque or hashed references with binding rules. Hashes do not establish identity or inherently hide predictable identifiers. |
+| Authority and legitimacy references | Exact record/envelope and command digests, and available verifier/evaluator evidence. A bare ID does not establish permission. Rejected attempts may have no valid authority record. |
 
-### 4.3 Attempt lifecycle / reconciliation (your assurance layer)
-| Field | Source | Truth type | Registry guarantees | Registry does NOT |
-|---|---|---|---|---|
-| `attempt.expectedSetCommitment` | assurance | ASSERTED | this expected-set existed at T | that the set was complete or correct |
-| `attempt.arrivedSetCommitment` | assurance | ASSERTED | this arrived-set existed at T | -- |
-| `attempt.verdict` (`MATCH`/`MISSING`/`EXTRA`) | assurance | ASSERTED-derived | the verdict was recorded at T | that the verdict is correct -- it is resolved against my inclusion proofs (sec. 3) |
+### 4.2 Reports and signatures
 
-### 4.4 Inclusion (registry)
-| Field | Source | Truth type | Registry guarantees | Registry does NOT |
-|---|---|---|---|---|
-| `inclusion.leafScheme` | registry | PROVEN | which leaf rule recomputes the leaf (`mir.leaf.v2`/`v3`) | -- |
-| `inclusion.leafSalt` | registry | PROVEN | the per-leaf salt, so the leaf recomputes but the tuple stays unbrute-forceable | -- |
-| `inclusion.merklePath` | registry | PROVEN | the leaf is in committed `merkleRoot` R | anything about content truth |
-| `checkpoint` (`seq`,`tip`,`prevTip`,`merkleRoot`,`rangeStart/End`,`sealedAt`) | registry | PROVEN | R was sealed into checkpoint `seq` at `sealedAt`, chained from `prevTip` | -- |
+| Field group | Required meaning and boundary |
+|---|---|
+| Original signed record | Exact versioned event/receipt, signature and sufficient disclosed content. Preserve reports of rejected attempts as well as admitted actions. |
+| Reporter identity | Address/key ID, scheme, boundary role and historical trust binding. A key supplied only by the pack is not automatically trusted. |
+| Receipt digest | Canonicalization and digest algorithm identifying the signed record, including its signature where required. A command digest is distinct from an outcome-record digest. |
+| Attempt binding | Correlation ID, boundary, command digest and related references needed to prevent substitution across attempts. |
+| Reported content and time | Boundary-controlled kind, outcome/reason and observation time. Private content can remain with the host, provided disclosures suffice for the claim being verified. |
 
-### 4.5 Witness (registry)
-| Field | Source | Truth type | Registry guarantees | Registry does NOT |
-|---|---|---|---|---|
-| `witness.*` (witnessView: peer chain id, held tip, peer_ts) | independent witness | PROVEN | an independent witness recorded this `tip` at `peer_ts` | -- |
+For existing Assurance records, retain the `EventRecord` and verify it against trusted `chainId` and `reporterAddress` values. The journal commits `contentHash(record)`, including its signature. A MIR leaf must explicitly bind that same digest, or an agreed equivalent commitment with an independently verifiable relationship. That mapping is not yet agreed.
 
-### 4.6 External anchor (registry)
-| Field | Source | Truth type | Registry guarantees | Registry does NOT |
-|---|---|---|---|---|
-| `anchor.ots` (`status`,`anchoredAt`,`upgradedAt`,`proofUrl`) | OpenTimestamps / Bitcoin | PROVEN | `tip` was externally time-anchored; once `status: bitcoin`, it cannot be backdated past the attestation | -- |
+### 4.3 Expectations, findings and local journal
 
-### 4.7 Standing (registry)
-| Field | Source | Truth type | Registry guarantees | Registry does NOT |
-|---|---|---|---|---|
-| `standing.tierAtEvent` | registry | PROVEN-derived | the deterministic tier at T, reproducible from count + age | that the actor "is trustworthy" -- it is what they did, not what they are |
-| `standing.claimStatus` (`clean`/`flagged`/`elevated`) | registry | ASSERTED | the claim status recorded at T | what the claim means (recorded, never judged; never affects tier) |
+| Field group | Required meaning and boundary |
+|---|---|
+| Expectations | Full bounded expected set initially, its commitment, declaration provenance, matching rules, deadlines and designated observers. Selective disclosure needs separate coverage guarantees. |
+| Observed/arrived set | Original signed records or sufficient disclosures, selection criteria and observation coverage. A hash alone cannot reproduce a finding. |
+| Finding | Author, expected/observed set digests, scope, cutoff, policy/algorithm version, result and unresolved inputs. Keep local lifecycle separate from provider status. |
+| Assurance chain evidence | Entries and records from genesis through the selected checkpoint initially, including any independently retained/witnessed checkpoint. A compact alternative needs equivalent, versioned guarantees. |
 
-### 4.8 Member narrative -- PLANNED, not shipped
-| Field | Source | Truth type | Registry guarantees | Registry does NOT |
-|---|---|---|---|---|
-| `description.commitment` = `SHA-256(salt \|\| D)` | member | ASSERTED | **[PLANNED -- design D8, not yet built]** the member's sealed narrative existed at T; member reveals `(D,salt)` offline | ever hold or read `D`; ever vouch for it |
+### 4.4 MIR inclusion and checkpoints
 
----
+| Field group | Required meaning and boundary |
+|---|---|
+| Receipt-to-leaf binding | Exact schema, canonical preimage and record-digest field. Correlation alone is insufficient. |
+| Leaf and Merkle path | Supported scheme, salt, disclosed leaf inputs, leaf hash and path ordering/index data required by that scheme. |
+| Checkpoint | Complete hash inputs for its declared scheme and required chain evidence to an explicitly trusted or independently anchored position. |
+| Export provenance | Exact signed bytes, signature scheme/signature and pinned key binding when a signed export is used. Verify coverage of included artifacts. |
 
-## 5. How the adapter assembles a pack (all live endpoints)
+The [MIR walk spec](https://mir.events/v1/transparency/walk/spec) publishes these ordered tip fields, joined with `:` and hashed as SHA-256 over UTF-8:
 
-The adapter is a thin reader. For a receipt your SDK hands it, it pulls:
+- `mir.chain.v1` and `mir.chain.v2`: `seq, rangeStart, rangeEnd, eventCount, merkleRoot, prevTip`.
+- `mir.chain.v3`: the same fields followed by `evaluationCount, evaluationRoot`.
 
-1. The committed **leaf + inclusion path** and its **checkpoint** -- `GET /v1/transparency/checkpoints/:seq` and the inclusion machinery in `checkpointCrypto` (`leafScheme`, `leafSalt`, `merklePath`, `merkleRoot`).
-2. The **external anchor** -- `otsStatus` / `proofUrl` on the checkpoint; the `.ots` file at `GET /v1/transparency/checkpoints/:seq/proof`.
-3. The **witness** co-record -- `GET /v1/transparency/held/tips` (the witness's own copy of the tip).
-4. The **chain tip** to bound it all -- `GET /v1/transparency/tip` (`seq`,`tip`,`merkleRoot`,`sealedAt`,`ots`,`witness`).
-5. The **standing** at T -- `partnerTierAtEvent` and `claimStatus` carried on the event.
-6. The **pinnable signing key** -- `GET /v1/transparency/export/key`, so the pack's provenance is checkable against a key the verifier pinned out of band.
+Apply the exact decimal, timestamp and hex encodings for the selected `chainScheme`. Reject unsupported rules. `sealedAt` is not in those preimages, so tip verification alone does not authenticate it. A self-consistent chain still needs a separately trusted commitment to establish agreement with externally retained history.
 
-Your SDK supplies 4.1-4.3 (envelope ref, receipt, reconciliation). The adapter never authors those; it carries them, and seals a commitment to them.
+A disclosed salt enables recomputation but does not guarantee resistance to guessing low-entropy inputs once the salt is known. State privacy guarantees in terms of actual disclosure.
 
----
+### 4.5 Independent witness evidence
 
-## 6. Offline verification (no trust in MIR or the operator)
+Retain provider/profile version, target chain and exact tip, witness identity, original proof artifact, signature/inclusion material where applicable, and distinct submission/witness times. Verify under independently configured trust material. Do not describe a witness as co-signing a root unless its actual protocol does so.
 
-A verifier holding only the pack plus public tips runs:
+MIR's [held tips endpoint](https://mir.events/v1/transparency/held/tips) reports peer tips held by MIR. It is not the independent witness's proof of a MIR tip. Its response also says those observations are not sealed into MIR's Merkle root. Obtain witness-origin evidence for the exact target.
 
-1. **Recompute the leaf** from `leafScheme` + `leafSalt` + the sealed core fields; confirm it equals the committed leaf.
-2. **Walk `merklePath`** to `checkpoint.merkleRoot`.
-3. **Confirm the checkpoint is on the public chain** -- fetch `GET /v1/transparency/tip` and page `GET /v1/transparency/checkpoints?beforeSeq=` back to `checkpoint.seq`; confirm `tip`/`prevTip` chain through it. (The walk is self-describing at `GET /v1/transparency/walk/spec`.)
-4. **Verify the witness** -- confirm the independent witness holds the same `tip` at `GET /v1/transparency/held/tips`.
-5. **Verify the external anchor** -- check the `.ots` proof against the OpenTimestamps calendars / Bitcoin.
-6. **Reproduce standing** -- recompute `tierAtEvent` from the included events (count + age); confirm it matches.
-7. **If a description was revealed** (once shipped) -- recompute `SHA-256(salt || D)`; confirm it equals `description.commitment`.
+For Sebbi's signed lane, use a separately scoped Ed25519 key. Justin's clarification and the [signed-lane spec](https://sebbi.pro/x/signed/spec) require UTF-8 with LF separators and no trailing newline:
 
-Every step is checkable math or a third party's attestation. None of them asks the verifier to trust me or the operator. That is the whole product.
+    aileash-signed-v1
+    <exact lowercase enrolled chain name>
+    <tip: 64 lowercase hex characters, without 0x>
+    <ts: integer Unix seconds>
 
----
+The timestamp must be within 900 seconds behind and 120 seconds ahead of the provider clock, and strictly greater than the last accepted timestamp for that name. Serialize submissions per name. Check existing evidence after uncertain acceptance before retrying; duplicate signatures are refused. Re-sign stale submissions with a fresh acceptable timestamp, preserving the target checkpoint and original events. Do not manufacture increasingly future timestamps to bypass throughput limits.
 
-## 7. What stays ASSERTED forever (so the contract can't drift)
+Bind the lowercase provider alias explicitly to the local chain ID; do not lowercase an already signed Assurance chain ID. Publisher timestamp, witness receipt time and later anchor time are distinct. The publisher's signed submission is not itself a witness attestation: agree the returned evidence's verification profile with Justin. Witness receipt sequence is distinct from journal height.
 
-A blunt list, on purpose: **observed effects, reconciliation verdicts, member descriptions, and identities are sealed, never certified.** The registry proves when they were said and that they are unchanged; it never certifies that they are so. If a future field would need the registry to vouch for *content*, it does not belong in MIR -- it belongs in whichever layer is willing to be the author.
+### 4.6 External anchors
 
----
+Use an extensible collection of anchors. Each identifies proof type/version, network, exact target and byte encoding, proof artifact, chain position and verification policy. Host policy states whether anchoring is optional, one approved anchor suffices, or multiple specified anchors are required.
 
-## 8. Boundary clauses
+MIR currently exposes an OpenTimestamps/Bitcoin path. Retain the detached proof and verify its target binding under a defined confirmation policy and trusted Bitcoin chain data. Calendar acceptance, pending proofs and reported `upgraded` status differ from successful verification. The MIR walk spec currently lists `pending | upgraded | failed`; the former draft's `bitcoin` token must not be assumed to be the API contract.
 
-1. The adapter calls the registry; the registry's logic is not embedded in the SDK.
-2. The registry never authors a receipt or a verdict.
-3. The registry never receives plaintext it was not meant to hold -- descriptions enter as commitments only, and a raw-text field is rejected, not stored "to be helpful."
-4. Absence of a registry record is never, by itself, a MISSING finding (sec. 3).
-5. No field's truth type may be promoted (sec. 2).
-6. Schemes are versioned and pinned; unknown schemes are rejected; an absent optional field hashes identically to its omission, so old packs and events verify unchanged (the `leafSalt` null-parity pattern).
+Ethereum remains an option for joint design, not an implemented capability. Its profile must specify chain ID, commitment placement/encoding, transaction/receipt or state proof as appropriate, block identity and finality verification. Different anchor types may bind the same commitment without changing the Assurance journal. Neither type authenticates a physical outcome or an unbound event timestamp.
 
----
+### 4.7 Registry standing
 
-## 9. Worked example: the cold-chain demo
+Standing is optional registry history. Recomputing a tier requires algorithm/version, evaluation time, subject binding and sufficient covered historical inputs or an agreed proof of the required aggregates. An incident-window export may be insufficient.
 
-An agent monitors a reefer unit, logs temperature reads on a schedule, and on an excursion fires an alert and a corrective action.
+Without those inputs, carry the tier as MIR's authenticated assertion if its signature verifies, not independently recomputed standing. Claim status remains a reported classification. Standing and absence of history do not themselves grant authority or establish safety; the host owns policy.
 
-- `receipt.observedEffect` = `"excursion 09:14Z, 8.2C, alert fired, setpoint restored 09:21Z"` -- **ASSERTED** by the executor. The registry proves this exact line was committed at 09:14, witnessed, and anchored. It does **not** prove the unit was actually 8.2C -- that is the sensor's and executor's claim.
-- `attempt.expectedSetCommitment` = the reads the schedule required that hour -- **ASSERTED** by your assurance layer.
-- A **MISSING** read = your layer expected it, the registry has no inclusion proof for it. The verdict is yours, resolved against my proofs; the pack carries both.
-- `standing.tierAtEvent` = the agent's tier at 09:14, from its own accumulated history -- **PROVEN-derived**.
+### 4.8 Member narrative
 
-In a contested loss -- a spoiled shipment, an insurer asking what the monitoring agent actually did -- the pack hands over a record that is contemporaneous (sealed at 09:14, not written after the claim), independently witnessed, externally anchored, and controlled by no party to the dispute. The insurer still decides. The pack just takes "whose log is this, and when was it really written" off the table.
+MIR's narrative commitment remains planned and is not required initially. Before adoption, specify commitment encoding, salt requirements, disclosure rules and scheme compatibility. Raw narrative stays with its chosen custodian. Adding hashed fields requires version rules and conformance fixtures; a commitment does not establish narrative truth.
 
----
+## 5. Collection and submission
 
-## 10. Open questions for you
+Separate ingestion, proof collection and pack assembly. A read-only collector cannot cause a new receipt to be included by fetching a checkpoint. Specify who submits which commitment, deduplication, resulting-event lookup and proof retrieval after sealing. These MIR interfaces remain to be confirmed.
 
-1. **Executor key model** -- who holds the signing key, how it rotates, and how the pack names a key id so a verifier resolves the right key as of T.
-2. **Expected-set representation** -- full set in the pack, or a commitment to it with selective disclosure (the same hide-then-reveal pattern as the description commitment)? The latter keeps the pack small and private; the former is simpler to verify.
-3. **Granularity** -- one pack per attempt, per session, or per incident window? I lean per-incident-window for disputes, with per-attempt inclusion proofs inside it.
-4. **Scheme governance** -- do we co-version `mir.evpack.vN`, or does the SDK pin a MIR scheme *range* and reject outside it? I lean on pinning a range, so a registry upgrade can't silently change what a pack means.
+| Interface or artifact | Use or outstanding requirement |
+|---|---|
+| `/v1/transparency/checkpoints/:seq` | Checkpoint metadata. The response checked on 2026-12-01 did not include a receipt-specific leaf/path. |
+| MIR receipt proof/export interface | Richard to specify lookup, authorization, binding, schema and coverage. Internal `checkpointCrypto` machinery is not a public adapter interface. |
+| `/v1/transparency/checkpoints/:seq/proof` | Anchor artifact where available. Missing/pending artifacts do not establish anchoring. |
+| `/v1/transparency/tip`, checkpoint pagination and `/walk/spec` | Collect chain metadata and apply supported rules. A fetched head is not automatically an independent trust anchor. |
+| Witness-origin proof interface | Agree lane, exact-target lookup, proof format and trust binding with Justin/Richard. MIR's held-peer list cannot replace it. |
+| `/v1/transparency/export/key` | Key discovery. Pin independently and define historical rotation; do not automatically trust a key supplied with an export. |
 
----
+Keep raw reports and operational data with the host unless explicitly permitted by disclosure policy. Retain actual artifacts required for verification. URLs support retrieval but do not replace evidence.
 
-## 11. Status (shipped vs planned, honest as of 2026-11-27)
+## 6. Verification of a retained pack
 
-**Live and relied on by this contract:** Merkle inclusion proofs against an hourly checkpoint chain (RFC-6962 salted leaves `mir.leaf.v2/v3`, chain `mir.chain.v3`); external Bitcoin anchoring via OpenTimestamps (`otsStatus` pending -> bitcoin, one stamp per tip transitively anchoring history); independent peer witnessing (`/v1/transparency/held/tips`); signed exports with a pinnable public key; a self-describing verifier/walk spec; `tierAtEvent` and `claimStatus` on the record.
+Offline verification operates on retained artifacts plus configured trust material. Network retrieval and proof upgrades belong to collection. A run requiring fresh external state must identify that dependency.
 
-**Planned, not built:** the member `description.commitment` (design D8). It is flagged PLANNED wherever it appears and nothing in the live verification path depends on it.
+1. Validate schemas, limits, manifest digests and references. Reject ambiguous signed/hashed encodings.
+2. Verify reporter signatures under configured historical key bindings and check boundary/attempt/command bindings.
+3. Verify the Assurance journal, selected checkpoint and any independently retained checkpoint constraint.
+4. Verify export signatures where used; recompute the receipt-to-leaf binding and path to the MIR root.
+5. Recompute checkpoints by their declared schemes and verify chain linkage to the required trusted or independently evidenced position.
+6. Verify witness artifacts for the exact target, distinguishing publisher signatures from witness evidence.
+7. Verify anchors under network-specific rules and the host's policy. Retain necessary chain verification material or state the external dependency.
+8. Recompute reconciliation only with sufficient expectations, observations and coverage under the declared policy/cutoff. Report unresolved inputs separately from MISSING.
+9. Recompute standing only with sufficient history and a supported algorithm; verify narrative disclosures only under supported commitment rules.
 
-The contract claims only what the registry runs. When D8 ships, section 4.8 moves from PLANNED to live with no other change, because its commitment folds into the leaf the same null-parity way everything else does.
+Return individual claim results and an explicit policy assessment. Do not collapse a valid local signature, unavailable inclusion proof and pending anchor into an unexplained single flag. Missing or unsupported evidence never silently passes a required check.
+
+## 7. Limits of the evidence
+
+Observations, identities, reported times and narratives retain their authorship and limits. Reconciliation and standing can be recomputed without certifying the inputs as complete accounts of the world.
+
+Inclusion does not establish execution. Missing outcomes do not establish non-execution. Later witnessing does not establish pre-execution availability. Unobserved/unrecorded events remain outside the commitment unless an independently retained expectation makes their absence assessable within a defined scope.
+
+## 8. Compatibility and operational boundaries
+
+1. Keep the core and general pack model provider-neutral; this MIR profile does not make MIR or Bitcoin mandatory locally.
+2. The host controls admission, reservations, execution and recovery. Findings and history are policy inputs.
+3. Separate reporting, inclusion, witnessing and anchoring, including their authors, keys and clocks.
+4. Support explicit versions and exact hash/signature rules. A numeric version range alone does not establish compatibility.
+5. Define absent-versus-null semantics per scheme. Current Assurance records require exact fields and explicit nulls; MIR null-parity rules cannot silently change their encoding.
+6. Evidence recovery/submission retry must not replay the physical effect. Preserve uncertain outcomes and prior findings.
+7. A pre-execution witness requirement must be verified and retained before dispatch. Later hourly registry sealing cannot establish it retroactively.
+
+## 9. Cold-chain acceptance examples
+
+Use the simulator's signed eight-hour defrost request under one-hour authority first. The host reports `attempt.observed`, `attempt.rejected` and `execution.not_started` under one correlation ID. Assurance signs these reports. Verified MIR inclusion binds those exact records; it does not independently establish the equipment's physical state.
+
+Retain a pack and verify its records, local chain, registry bindings and configured external proofs. Verify again with MIR unavailable to exercise retained evidence. Later anchoring must not change event timestamps.
+
+For a separate expectation case, declare observation X due at 09:15, omit its local arrival and reconcile at an explicit cutoff. Record scoped local MISSING. Without registry coverage, registry absence stays unresolved. A later arrival creates a late/reconciliation event and new finding, not a rewritten history.
+
+For an illustrative recovery timeline, record the 09:14 excursion and 09:21 recovery separately. Sealing, witness observations and confirmed anchoring occur at their actual later times. A statement describing 09:21 recovery cannot honestly be a contemporaneous 09:14 observation.
+
+## 10. Decisions and provider questions
+
+These are AgentEnvelope-side proposals for agreement:
+
+| Decision | Starting point |
+|---|---|
+| Reporter keys | Dedicated host-controlled keys, distinct from operational and Ed25519 witness-submission keys. The alpha uses one reporter key per chain. Define historical trust and rotation before adding rotation support. |
+| Expected sets | Full bounded disclosures with commitments and provenance initially; selective-disclosure coverage separately. |
+| Granularity | Bounded incident windows containing named attempts; a single-attempt pack is a special case. |
+| Schemes | Provider-neutral outer semantics, explicit MIR profile and independently versioned proof schemes, accepted through known versions and fixtures. |
+| Anchors | Optional typed evidence with host-selected requirements. Preserve Bitcoin/OpenTimestamps support as the existing provider path; design Ethereum verification separately. |
+
+Before implementing the MIR adapter, Richard needs to confirm:
+
+1. Exact receipt digest and leaf preimage, submission/lookup/proof interfaces, authorization and deduplication.
+2. Complete bounded-set/absence evidence, distinguishing cryptographic guarantees from signed completeness assertions.
+3. Signed-export format, historical key bindings, signature coverage and scheme fixtures.
+4. Witness-origin proof route/format for MIR checkpoints, separately from direct Assurance witnessing; coordinate with Justin.
+5. Exact anchor target bytes, status schema and a completed OpenTimestamps fixture with verification instructions; whether Ethereum support is desired.
+6. Standing algorithm, subject semantics (`partnerTierAtEvent` versus actor tier), history and export coverage.
+
+## 11. Implementation status and review evidence
+
+The Assurance alpha implements signed events, host-backed persistent journals, chain entries and checkpoint verification. Expected-set reconciliation, this pack format, MIR proof verification, a Sebbi adapter and Ethereum anchoring are not implemented.
+
+Read-only checks on 2026-12-01 covered MIR's walk spec, checkpoint metadata and held-peer response. Checkpoints 6490 and 6491 recomputed under `mir.chain.v3`; 6490 had a nonzero evaluation count. This establishes sampled hash calculations, not receipt inclusion, witness-proof validity, Bitcoin confirmation or export completeness.
+
+Richard's original draft describes further MIR features as live. Their bindings and proof formats in section 10 require confirmation and retained conformance artifacts before becoming adapter guarantees. Narrative commitments remain planned. See the [review response](digest/evidence-pack-review-response.md) for requested evidence and integration cases.

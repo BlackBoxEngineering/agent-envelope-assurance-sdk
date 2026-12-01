@@ -45,4 +45,6 @@ The [example](examples/cold-chain.js) wraps the existing demo executor and uses 
 
 The [concept plan](https://github.com/BlackBoxEngineering/agent-envelope-assurance-sdk/blob/main/digest/assurance-sdk-concept-and-plan.md) and [evidence-pack draft](https://github.com/BlackBoxEngineering/agent-envelope-assurance-sdk/blob/main/digest/evidence-pack-contract.md) describe later work on reconciliation and external evidence.
 
+The [MIR integration contract](evidence-pack-contract.md) and [review response](digest/evidence-pack-review-response.md) are working drafts for the provider integration. They identify the proof formats and interfaces still to be agreed; the adapters and pack verifier are not implemented in this alpha.
+
 Run `npm ci` and `npm test` to check the prototype.
