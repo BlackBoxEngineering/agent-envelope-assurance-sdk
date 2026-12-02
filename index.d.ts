@@ -47,6 +47,18 @@ export interface EventTrust {
   reporterAddress: string;
 }
 
+export const RECEIPT_HASH_SCHEME: 'agentenvelope.assurance.receipt.sha256.v1';
+
+export interface ReceiptBinding {
+  readonly scheme: typeof RECEIPT_HASH_SCHEME;
+  readonly digest: string;
+}
+
+/** Validates the signed receipt against caller-supplied trust before hashing it. */
+export function createReceiptBinding(record: EventRecord, trust: EventTrust): ReceiptBinding;
+/** Verifies the receipt binding and reporter signature, not registry inclusion. */
+export function verifyReceiptBinding(record: unknown, binding: unknown, trust: EventTrust): boolean;
+
 export function createGenesis(chainId: string): ChainEntry;
 export function createNextEntry(previous: ChainEntry, recordDigest: string): ChainEntry;
 export function checkpointFor(entry: ChainEntry): Checkpoint;

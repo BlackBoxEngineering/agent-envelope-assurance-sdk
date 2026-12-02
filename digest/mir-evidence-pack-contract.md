@@ -94,7 +94,7 @@ These tables specify meanings, not a finalized JSON schema. Use a versioned mani
 | Attempt binding | Correlation ID, boundary, command digest and related references needed to prevent substitution across attempts. |
 | Reported content and time | Boundary-controlled kind, outcome/reason and observation time. Private content can remain with the host, provided disclosures suffice for the claim being verified. |
 
-For existing Assurance records, retain the `EventRecord` and verify it against trusted `chainId` and `reporterAddress` values. The journal commits `contentHash(record)`, including its signature. A MIR leaf must explicitly bind that same digest, or an agreed equivalent commitment with an independently verifiable relationship. That mapping is not yet agreed.
+For existing Assurance records, retain the `EventRecord` and verify it against trusted `chainId` and `reporterAddress` values. The journal commits `contentHash(record)`, including its signature. The [receipt hash profile](receipt-hash-profile.md) implements direct binding under `agentenvelope.assurance.receipt.sha256.v1` and supplies a fixed host-side fixture. MIR receives this digest and scheme without the receipt body or an additional salted receipt commitment. The exact MIR leaf preimage and inclusion fixture remain outstanding.
 
 ### 4.3 Expectations, findings and local journal
 
@@ -231,7 +231,7 @@ These are AgentEnvelope-side proposals for agreement:
 
 Before implementing the MIR adapter, the following artifacts and details remain outstanding:
 
-1. Exact receipt digest and leaf preimage, submission/lookup/proof interfaces, authorization and deduplication.
+1. Exact MIR leaf preimage binding the [defined receipt digest](receipt-hash-profile.md), submission/lookup/proof interfaces, authorization and deduplication.
 2. Event-type coverage declaration route/schema, declaring identity, scope, validity interval and any signature. Preserve unresolved inclusion findings separately from local MISSING; mathematical non-inclusion proofs are outside this profile.
 3. Authenticated signed-export route/format, historical key bindings, signature coverage and a valid anonymized fixture mapping one original signed receipt through its digest, leaf and path to a checkpoint, with reproducible verification steps.
 4. Witness-origin proof route/format for MIR checkpoints, separately from direct Assurance witnessing; define the selected witness provider profile.

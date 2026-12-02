@@ -37,6 +37,22 @@ const verified = verifyEventJournal(store.read(), {
 
 The alpha storage adapter reads, verifies and replaces a whole JSON snapshot, suited to small journals with one reporter key per chain. Persistent data stays with the configured store. An independently retained checkpoint lets a verifier detect a rewrite or truncation through that height. Each signature attests to a reporter's statement within the instrumented boundary.
 
+## Bind a receipt for external evidence
+
+```js
+import { createReceiptBinding, verifyReceiptBinding } from 'agent-envelope-assurance-sdk';
+
+const trust = { chainId, reporterAddress: trustedReporterAddress };
+const binding = createReceiptBinding(record, trust);
+// binding = { scheme: 'agentenvelope.assurance.receipt.sha256.v1', digest: '0x…' }
+// Retain record with the host; a registry adapter can submit the binding.
+const matchesReceipt = verifyReceiptBinding(record, binding, trust);
+```
+
+The binding hashes the complete canonical signed record, including its signature, and equals the journal's `recordDigest`. It adds no salt or second commitment. Both helpers verify the reporter signature against the caller's trusted chain and address. Binding verification establishes receipt identity and provenance; registry inclusion, witnessing and anchoring require their own evidence.
+
+The [receipt hash profile](digest/receipt-hash-profile.md) defines the bytes and includes a fixed fixture for independent reproduction. This implements the host-side binding. MIR's receipt-bearing leaf encoding and end-to-end fixture remain required before the adapter can verify inclusion.
+
 ## Cold-chain example
 
 From this repository, run `npm ci` and `npm test`. With [`agent-envelope-cold-chain`](https://github.com/BlackBoxEngineering/agent-envelope-cold-chain) checked out beside this repository and its dependencies installed, run `npm run demo:cold-chain` on Node 22. Pass `-- <path-to-cold-chain-checkout>` for a checkout elsewhere.

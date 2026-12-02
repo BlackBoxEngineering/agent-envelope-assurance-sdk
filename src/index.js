@@ -13,6 +13,8 @@ const SIGNATURE = /^0x[a-f0-9]{130}$/u;
 const EVENT_FIELDS = ['type', 'version', 'chainId', 'eventId', 'kind', 'observedAt',
   'correlationId', 'subjectDigest', 'reasonCode', 'reporterAddress'];
 
+export const RECEIPT_HASH_SCHEME = 'agentenvelope.assurance.receipt.sha256.v1';
+
 function hasFields(value, fields) {
   if (value === null || typeof value !== 'object') return false;
   const prototype = Object.getPrototypeOf(value);
@@ -111,6 +113,19 @@ export function verifyEvent(record, { chainId, reporterAddress } = {}) {
     isEvent(record.event) && record.event.chainId === chainId &&
     record.event.reporterAddress === reporterAddress && matches(record.signature, SIGNATURE) &&
     verifyAction({ message: record.event, signature: record.signature, expectedAddress: reporterAddress }).valid;
+}
+
+/** Bind the complete signed record directly, using caller-supplied reporter trust. */
+export function createReceiptBinding(record, trust) {
+  if (!verifyEvent(record, trust)) throw new TypeError('Invalid or untrusted Assurance receipt');
+  return Object.freeze({ scheme: RECEIPT_HASH_SCHEME, digest: contentHash(record) });
+}
+
+/** Check receipt identity and provenance only; this does not establish registry inclusion. */
+export function verifyReceiptBinding(record, binding, trust) {
+  return hasFields(binding, ['scheme', 'digest']) && binding.scheme === RECEIPT_HASH_SCHEME &&
+    matches(binding.digest, RECORD_DIGEST) && verifyEvent(record, trust) &&
+    contentHash(record) === binding.digest;
 }
 
 /** Verify the chain, the signed records it commits and any independently retained checkpoint. */

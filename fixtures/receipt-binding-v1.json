@@ -1,0 +1,48 @@
+{
+  "description": "Synthetic fixture only. Public test reporter seed: 32 bytes of 0x13. Never use this key in production.",
+  "trust": {
+    "chainId": "receipt_fixture_v1",
+    "reporterAddress": "0x03a1bba60b5aa37094cf16123add674c01589488"
+  },
+  "record": {
+    "event": {
+      "type": "agentenvelope.assurance.event",
+      "version": 1,
+      "chainId": "receipt_fixture_v1",
+      "eventId": "receipt-001",
+      "kind": "attempt.rejected",
+      "observedAt": 1796169600000,
+      "correlationId": "defrost-001",
+      "subjectDigest": "0x2c07b13d1b56be4377eda26e5db8984dae0001b382e4063e35d8d04f641e570b",
+      "reasonCode": "authority.duration_exceeded",
+      "reporterAddress": "0x03a1bba60b5aa37094cf16123add674c01589488"
+    },
+    "signature": "0x9929648c855b699c4d879cdf352618c2a9384aa1005996d73633c92435a312e27e0bb8eb6d5677732798d7cf7f2648ebfcba9e12fe3241e1cc4b544370f1bff91c"
+  },
+  "canonicalRecord": "{\"event\":{\"chainId\":\"receipt_fixture_v1\",\"correlationId\":\"defrost-001\",\"eventId\":\"receipt-001\",\"kind\":\"attempt.rejected\",\"observedAt\":1796169600000,\"reasonCode\":\"authority.duration_exceeded\",\"reporterAddress\":\"0x03a1bba60b5aa37094cf16123add674c01589488\",\"subjectDigest\":\"0x2c07b13d1b56be4377eda26e5db8984dae0001b382e4063e35d8d04f641e570b\",\"type\":\"agentenvelope.assurance.event\",\"version\":1},\"signature\":\"0x9929648c855b699c4d879cdf352618c2a9384aa1005996d73633c92435a312e27e0bb8eb6d5677732798d7cf7f2648ebfcba9e12fe3241e1cc4b544370f1bff91c\"}",
+  "binding": {
+    "scheme": "agentenvelope.assurance.receipt.sha256.v1",
+    "digest": "0xe0e518db75e958675888489cfdaed6fcab20d1e821678286cac06ff8f9172ea7"
+  },
+  "genesis": {
+    "type": "agentenvelope.assurance.chainEntry",
+    "version": 1,
+    "chainId": "receipt_fixture_v1",
+    "height": 0,
+    "prev": null,
+    "recordDigest": null
+  },
+  "entry": {
+    "type": "agentenvelope.assurance.chainEntry",
+    "version": 1,
+    "chainId": "receipt_fixture_v1",
+    "height": 1,
+    "prev": "d89f348aae737a4aca5b865e5c842956cb6a4fa1560501bd6862745d9c38fa8f",
+    "recordDigest": "0xe0e518db75e958675888489cfdaed6fcab20d1e821678286cac06ff8f9172ea7"
+  },
+  "checkpoint": {
+    "chainId": "receipt_fixture_v1",
+    "height": 1,
+    "tip": "27ff66199c26adb1b1f32e9abbba42f8fd2864f43d7e1a1b832e99542489b9a5"
+  }
+}
