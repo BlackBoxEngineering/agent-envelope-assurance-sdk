@@ -37,6 +37,8 @@ const verified = verifyEventJournal(store.read(), {
 
 The alpha storage adapter reads, verifies and replaces a whole JSON snapshot, suited to small journals with one reporter key per chain. Persistent data stays with the configured store. An independently retained checkpoint lets a verifier detect a rewrite or truncation through that height. Each signature attests to a reporter's statement within the instrumented boundary.
 
+Custom stores must atomically commit an append and return that committed journal snapshot. The recorder validates the returned snapshot against the appended checkpoint before reporting success. Returned records and reads are detached from store objects. A storage error after persistence can leave a committed event despite a rejected call; inspect the journal before retrying, and reuse the event ID to prevent a duplicate append. Storage durability and locking remain the host's responsibility.
+
 ## Bind a receipt for external evidence
 
 ```js
@@ -63,4 +65,8 @@ The [concept plan](https://github.com/BlackBoxEngineering/agent-envelope-assuran
 
 The [MIR integration contract](digest/mir-evidence-pack-contract.md) is a working draft for the provider integration. It identifies the proof formats and interfaces still to be agreed; the adapters and pack verifier are not implemented in this alpha.
 
-Run `npm ci` and `npm test` to check the prototype.
+## Adversarial verification tests
+
+Run `npm ci` and `npm test` for the complete suite, or `npm run test:hostile` for the adversarial cases. The suite exercises malformed signed records, every single-bit signature and receipt-digest mutation, receipt substitution, deterministic chain mutations and malformed JSON, checkpoint rollback, overridden array iteration, accessors, duplicate concurrent appends, corrupted storage, lost write acknowledgements and returned-object mutation. Positive controls preserve valid records, journal extensions and retries of uncommitted transactions.
+
+Verifiers accept schema-defined data fields and dense arrays. They read descriptor snapshots so input getters and overridden iterators cannot substitute the data being checked. Extra fields, including hidden and symbol fields, are rejected. Malformed evidence or trust returns `false`; invalid construction and storage failures throw or reject. These checks do not sandbox arbitrary code running in the same JavaScript process, prove storage durability or verify the pending MIR integration.

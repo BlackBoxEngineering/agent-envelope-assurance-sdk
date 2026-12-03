@@ -12,17 +12,76 @@ const ADDRESS = /^0x[a-f0-9]{40}$/u;
 const SIGNATURE = /^0x[a-f0-9]{130}$/u;
 const EVENT_FIELDS = ['type', 'version', 'chainId', 'eventId', 'kind', 'observedAt',
   'correlationId', 'subjectDigest', 'reasonCode', 'reporterAddress'];
+const RECORD_FIELDS = ['event', 'signature'];
 
 export const RECEIPT_HASH_SCHEME = 'agentenvelope.assurance.receipt.sha256.v1';
 
-function hasFields(value, fields) {
-  if (value === null || typeof value !== 'object') return false;
-  const prototype = Object.getPrototypeOf(value);
-  return (prototype === Object.prototype || prototype === null) &&
-    Object.keys(value).length === fields.length && fields.every((field) => {
+// Read only own data descriptors into a stable snapshot. Do not invoke input getters,
+// iterators or Proxy get traps while checking or hashing evidence.
+function readFields(value, fields) {
+  try {
+    if (value === null || typeof value !== 'object') return null;
+    const prototype = Object.getPrototypeOf(value);
+    if ((prototype !== Object.prototype && prototype !== null) || Reflect.ownKeys(value).length !== fields.length) return null;
+    const snapshot = {};
+    for (const field of fields) {
       const descriptor = Object.getOwnPropertyDescriptor(value, field);
-      return descriptor?.enumerable && Object.hasOwn(descriptor, 'value');
-    });
+      if (!descriptor?.enumerable || !Object.hasOwn(descriptor, 'value')) return null;
+      snapshot[field] = descriptor.value;
+    }
+    return snapshot;
+  } catch {
+    return null;
+  }
+}
+
+function hasFields(value, fields) {
+  return readFields(value, fields) !== null;
+}
+
+function readArray(value, readItem) {
+  try {
+    if (!Array.isArray(value) || Object.getPrototypeOf(value) !== Array.prototype) return null;
+    const length = Object.getOwnPropertyDescriptor(value, 'length').value;
+    // Reject sparse arrays before walking their potentially enormous length.
+    if (Reflect.ownKeys(value).length !== length + 1) return null;
+    const snapshot = [];
+    for (let index = 0; index < length; index++) {
+      const descriptor = Object.getOwnPropertyDescriptor(value, String(index));
+      if (!descriptor?.enumerable || !Object.hasOwn(descriptor, 'value')) return null;
+      const item = readItem(descriptor.value);
+      if (item === null) return null;
+      snapshot.push(item);
+    }
+    return snapshot;
+  } catch {
+    return null;
+  }
+}
+
+function readRecord(value) {
+  const record = readFields(value, RECORD_FIELDS);
+  if (!record) return null;
+  const event = readFields(record.event, EVENT_FIELDS);
+  return event ? { event, signature: record.signature } : null;
+}
+
+function readTrust(value) {
+  try {
+    if (value === null || typeof value !== 'object') return null;
+    const prototype = Object.getPrototypeOf(value);
+    if (prototype !== Object.prototype && prototype !== null) return null;
+    const chain = Object.getOwnPropertyDescriptor(value, 'chainId');
+    const reporter = Object.getOwnPropertyDescriptor(value, 'reporterAddress');
+    const checkpoint = Object.getOwnPropertyDescriptor(value, 'checkpoint');
+    if (!chain?.enumerable || !Object.hasOwn(chain, 'value') ||
+        !reporter?.enumerable || !Object.hasOwn(reporter, 'value') ||
+        (checkpoint && (!checkpoint.enumerable || !Object.hasOwn(checkpoint, 'value')))) return null;
+    if (!matches(chain.value, CHAIN_ID) || !matches(reporter.value, ADDRESS)) return null;
+    return { chainId: chain.value, reporterAddress: reporter.value, checkpoint: checkpoint?.value };
+  } catch {
+    return null;
+  }
 }
 
 function isHeight(value) {
@@ -64,6 +123,7 @@ export function createGenesis(chainId) {
 
 /** Construct the next entry from a validated head and an AE-format record digest. */
 export function createNextEntry(previous, recordDigest) {
+  previous = readFields(previous, ENTRY_FIELDS);
   if (!isEntry(previous)) throw new TypeError('Invalid previous entry');
   if (!matches(recordDigest, RECORD_DIGEST)) throw new TypeError('Invalid record digest');
   if (previous.height === Number.MAX_SAFE_INTEGER) throw new RangeError('Chain height exhausted');
@@ -72,13 +132,16 @@ export function createNextEntry(previous, recordDigest) {
 
 /** Produce the chain ID, height and bare SHA-256 tip for a selected entry. */
 export function checkpointFor(entry) {
+  entry = readFields(entry, ENTRY_FIELDS);
   if (!isEntry(entry)) throw new TypeError('Invalid chain entry');
   return Object.freeze({ chainId: entry.chainId, height: entry.height, tip: entryHash(entry) });
 }
 
 /** Verify a chain from genesis, optionally matching an independently retained checkpoint. */
 export function verifyChain(entries, expectedCheckpoint) {
-  if (!Array.isArray(entries) || entries.length === 0) return false;
+  entries = readArray(entries, entry => readFields(entry, ENTRY_FIELDS));
+  if (!entries || entries.length === 0) return false;
+  if (expectedCheckpoint !== undefined) expectedCheckpoint = readFields(expectedCheckpoint, CHECKPOINT_FIELDS);
   if (expectedCheckpoint !== undefined && !isCheckpoint(expectedCheckpoint)) return false;
 
   let previousHash = null;
@@ -108,30 +171,39 @@ function isEvent(event) {
 }
 
 /** Verify a reporter's statement against the boundary and address trusted by the caller. */
-export function verifyEvent(record, { chainId, reporterAddress } = {}) {
-  return matches(reporterAddress, ADDRESS) && hasFields(record, ['event', 'signature']) &&
-    isEvent(record.event) && record.event.chainId === chainId &&
+export function verifyEvent(record, trust) {
+  record = readRecord(record);
+  trust = readTrust(trust);
+  if (!record || !trust) return false;
+  const { chainId, reporterAddress } = trust;
+  return isEvent(record.event) && record.event.chainId === chainId &&
     record.event.reporterAddress === reporterAddress && matches(record.signature, SIGNATURE) &&
     verifyAction({ message: record.event, signature: record.signature, expectedAddress: reporterAddress }).valid;
 }
 
 /** Bind the complete signed record directly, using caller-supplied reporter trust. */
 export function createReceiptBinding(record, trust) {
+  record = readRecord(record);
   if (!verifyEvent(record, trust)) throw new TypeError('Invalid or untrusted Assurance receipt');
   return Object.freeze({ scheme: RECEIPT_HASH_SCHEME, digest: contentHash(record) });
 }
 
 /** Check receipt identity and provenance only; this does not establish registry inclusion. */
 export function verifyReceiptBinding(record, binding, trust) {
-  return hasFields(binding, ['scheme', 'digest']) && binding.scheme === RECEIPT_HASH_SCHEME &&
+  record = readRecord(record);
+  binding = readFields(binding, ['scheme', 'digest']);
+  return binding !== null && binding.scheme === RECEIPT_HASH_SCHEME &&
     matches(binding.digest, RECORD_DIGEST) && verifyEvent(record, trust) &&
     contentHash(record) === binding.digest;
 }
 
 /** Verify the chain, the signed records it commits and any independently retained checkpoint. */
-export function verifyEventJournal(journal, { chainId, reporterAddress, checkpoint } = {}) {
-  if (!matches(reporterAddress, ADDRESS) || !hasFields(journal, ['entries', 'records']) ||
-      !Array.isArray(journal.records) || !verifyChain(journal.entries, checkpoint) ||
+export function verifyEventJournal(journal, trust) {
+  journal = readJournal(journal);
+  trust = readTrust(trust);
+  if (!journal || !trust) return false;
+  const { chainId, reporterAddress, checkpoint } = trust;
+  if (!verifyChain(journal.entries, checkpoint) ||
       journal.entries[0].chainId !== chainId || journal.entries.length !== journal.records.length + 1) return false;
 
   const eventIds = new Set();
@@ -141,6 +213,14 @@ export function verifyEventJournal(journal, { chainId, reporterAddress, checkpoi
     eventIds.add(record.event.eventId);
   }
   return true;
+}
+
+function readJournal(value) {
+  const journal = readFields(value, ['entries', 'records']);
+  if (!journal) return null;
+  const entries = readArray(journal.entries, entry => readFields(entry, ENTRY_FIELDS));
+  const records = readArray(journal.records, readRecord);
+  return entries && records ? { entries, records } : null;
 }
 
 /** Adapt a synchronous Storage-like object with a host-supplied exclusive lock for writers. */
@@ -181,7 +261,7 @@ export function createEventRecorder({ chainId, reporterSeed, store }) {
   const seed = Uint8Array.from(reporterSeed);
   const reporterAddress = seedAddress(seed);
   function verifiedJournal(stored, checkpoint) {
-    const journal = stored === null ? { entries: [genesis], records: [] } : stored;
+    const journal = stored === null ? { entries: [genesis], records: [] } : readJournal(stored);
     if (!verifyEventJournal(journal, { chainId, reporterAddress, checkpoint })) {
       throw new Error('Assurance journal verification failed');
     }
@@ -195,14 +275,21 @@ export function createEventRecorder({ chainId, reporterSeed, store }) {
         correlationId, subjectDigest, reasonCode, reporterAddress };
       if (!isEvent(event)) throw new TypeError('Invalid Assurance event fields');
       const record = { event, signature: signAction(seed, event) };
+      let appendedCheckpoint;
 
       const updated = await store.update(stored => {
         const { entries, records } = verifiedJournal(stored);
         if (records.some(existing => existing.event.eventId === eventId)) throw new Error('Assurance event ID already recorded');
         const entry = createNextEntry(entries.at(-1), contentHash(record));
-        return { entries: [...entries, entry], records: [...records, record] };
+        appendedCheckpoint = checkpointFor(entry);
+        return { entries: [...entries, entry], records: [...records, readRecord(record)] };
       });
-      return { record, checkpoint: checkpointFor(updated.entries.at(-1)) };
+      if (!appendedCheckpoint || updated === null) throw new Error('Assurance store did not return the appended journal');
+      const saved = verifiedJournal(updated, appendedCheckpoint);
+      if (saved.entries.length !== appendedCheckpoint.height + 1) {
+        throw new Error('Assurance store returned a different journal head');
+      }
+      return { record, checkpoint: appendedCheckpoint };
     },
     async read({ checkpoint } = {}) {
       return verifiedJournal(await store.read(), checkpoint);

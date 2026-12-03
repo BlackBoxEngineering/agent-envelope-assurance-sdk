@@ -39,6 +39,7 @@ export interface EventJournal {
 
 export interface EventStore {
   read(): unknown;
+  /** Atomically commit the change and return its committed snapshot; aborted callbacks may be retried. */
   update(change: (current: unknown) => EventJournal): EventJournal | PromiseLike<EventJournal>;
 }
 
