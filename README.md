@@ -2,6 +2,17 @@
 
 The Assurance SDK records events reported by a host system. It can capture a request at the boundary, including requests rejected before hosted AgentEnvelope sees them. The host makes permission, legitimacy and execution decisions and can report each one as a separate event. AgentEnvelope's signing and hashing primitives give the recorder verifiable provenance for those reports.
 
+## Version 0.1.2
+
+- Adds `createReceiptBinding`, `verifyReceiptBinding` and the explicit `RECEIPT_HASH_SCHEME`, with a signed conformance fixture for direct receipt-digest binding.
+- Hardens verification against malformed trust, hidden fields, accessors and overridden array iteration.
+- Detaches returned records and journal reads from storage objects, and validates the store's returned append against its expected checkpoint.
+- Expands validation to 96 passing tests, including signature/digest bit mutations, deterministic malformed-input cases, rollback, concurrency and storage failures. The cold-chain integration example also passes.
+
+Existing signed records, receipt digests and journal hashes retain their format. Custom stores must return the committed append snapshot; evidence must use the documented data fields and dense arrays. MIR inclusion verification remains pending its provider leaf format and fixture.
+
+Requires Node.js 18 or later. Install the package with `npm install agent-envelope-assurance-sdk`.
+
 ## Record and verify an event
 
 Use a dedicated 32-byte reporting seed kept by the host. Assign an opaque chain ID to the boundary and distribute its reporter address to verifiers through a trusted channel. The host supplies a persistent store and an exclusive writer lock. The browser example below uses Web Locks for tabs on the same origin.
@@ -53,7 +64,7 @@ const matchesReceipt = verifyReceiptBinding(record, binding, trust);
 
 The binding hashes the complete canonical signed record, including its signature, and equals the journal's `recordDigest`. It adds no salt or second commitment. Both helpers verify the reporter signature against the caller's trusted chain and address. Binding verification establishes receipt identity and provenance; registry inclusion, witnessing and anchoring require their own evidence.
 
-The [receipt hash profile](digest/receipt-hash-profile.md) defines the bytes and includes a fixed fixture for independent reproduction. This implements the host-side binding. MIR's receipt-bearing leaf encoding and end-to-end fixture remain required before the adapter can verify inclusion.
+The [receipt hash profile](https://github.com/BlackBoxEngineering/agent-envelope-assurance-sdk/blob/main/digest/receipt-hash-profile.md) defines the bytes and includes a [fixed signed fixture](https://github.com/BlackBoxEngineering/agent-envelope-assurance-sdk/blob/main/fixtures/receipt-binding-v1.json) for independent reproduction. This implements the host-side binding. MIR's receipt-bearing leaf encoding and end-to-end fixture remain required before the adapter can verify inclusion.
 
 ## Cold-chain example
 
@@ -63,7 +74,7 @@ The [example](examples/cold-chain.js) wraps the existing demo executor and uses 
 
 The [concept plan](https://github.com/BlackBoxEngineering/agent-envelope-assurance-sdk/blob/main/digest/assurance-sdk-concept-and-plan.md) and [evidence-pack draft](https://github.com/BlackBoxEngineering/agent-envelope-assurance-sdk/blob/main/digest/evidence-pack-contract.md) describe later work on reconciliation and external evidence.
 
-The [MIR integration contract](digest/mir-evidence-pack-contract.md) is a working draft for the provider integration. It identifies the proof formats and interfaces still to be agreed; the adapters and pack verifier are not implemented in this alpha.
+The [MIR integration contract](https://github.com/BlackBoxEngineering/agent-envelope-assurance-sdk/blob/main/digest/mir-evidence-pack-contract.md) is a working draft for the provider integration. It identifies the proof formats and interfaces still to be agreed; the adapters and pack verifier are not implemented in this alpha.
 
 ## Adversarial verification tests
 

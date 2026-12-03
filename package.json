@@ -1,6 +1,6 @@
 {
   "name": "agent-envelope-assurance-sdk",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "type": "module",
   "description": "Application-neutral signed event recording and checkpoint verification using AgentEnvelope.",
   "types": "./index.d.ts",
@@ -10,7 +10,11 @@
       "import": "./src/index.js"
     }
   },
-  "files": ["src/", "index.d.ts", "examples/cold-chain.js"],
+  "files": [
+    "src/",
+    "index.d.ts",
+    "examples/cold-chain.js"
+  ],
   "scripts": {
     "test": "node --test",
     "test:hostile": "node --test test/adversarial.test.js",
