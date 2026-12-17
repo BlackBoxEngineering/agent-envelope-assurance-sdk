@@ -2,6 +2,10 @@
 
 The Assurance SDK records events reported by a host system. It can capture a request at the boundary, including requests rejected before hosted AgentEnvelope sees them. The host makes permission, legitimacy and execution decisions and can report each one as a separate event. AgentEnvelope's signing and hashing primitives give the recorder verifiable provenance for those reports.
 
+## Version 0.1.3
+
+Pins `agent-envelope-sdk` to `1.4.9` so applications already using that version can share one copy of the core SDK. The Assurance API, signed record format, receipt hash scheme and journal format are unchanged.
+
 ## Version 0.1.2
 
 - Adds `createReceiptBinding`, `verifyReceiptBinding` and the explicit `RECEIPT_HASH_SCHEME`, with a signed conformance fixture for direct receipt-digest binding.
