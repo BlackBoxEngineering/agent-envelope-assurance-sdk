@@ -2,6 +2,10 @@
 
 The Assurance SDK records events reported by a host system. It can capture a request at the boundary, including requests rejected before hosted AgentEnvelope sees them. The host makes permission, legitimacy and execution decisions and can report each one as a separate event. AgentEnvelope's signing and hashing primitives give the recorder verifiable provenance for those reports.
 
+## Version 0.1.4
+
+Declares the Apache-2.0 licence and includes the licence and attribution notice in the npm package. The SDK code and dependencies are unchanged.
+
 ## Version 0.1.3
 
 Pins `agent-envelope-sdk` to `1.4.9` so applications already using that version can share one copy of the core SDK. The Assurance API, signed record format, receipt hash scheme and journal format are unchanged.
@@ -85,3 +89,7 @@ The [MIR integration contract](https://github.com/BlackBoxEngineering/agent-enve
 Run `npm ci` and `npm test` for the complete suite, or `npm run test:hostile` for the adversarial cases. The suite exercises malformed signed records, every single-bit signature and receipt-digest mutation, receipt substitution, deterministic chain mutations and malformed JSON, checkpoint rollback, overridden array iteration, accessors, duplicate concurrent appends, corrupted storage, lost write acknowledgements and returned-object mutation. Positive controls preserve valid records, journal extensions and retries of uncommitted transactions.
 
 Verifiers accept schema-defined data fields and dense arrays. They read descriptor snapshots so input getters and overridden iterators cannot substitute the data being checked. Extra fields, including hidden and symbol fields, are rejected. Malformed evidence or trust returns `false`; invalid construction and storage failures throw or reject. These checks do not sandbox arbitrary code running in the same JavaScript process, prove storage durability or verify the pending MIR integration.
+
+## License
+
+The AgentEnvelope Assurance SDK npm package is licensed under [Apache-2.0](LICENSE). See [NOTICE](NOTICE) for attribution.

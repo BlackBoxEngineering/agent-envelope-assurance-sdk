@@ -1,6 +1,7 @@
 {
   "name": "agent-envelope-assurance-sdk",
-  "version": "0.1.3",
+  "version": "0.1.4",
+  "license": "Apache-2.0",
   "type": "module",
   "description": "Application-neutral signed event recording and checkpoint verification using AgentEnvelope.",
   "types": "./index.d.ts",
@@ -13,7 +14,9 @@
   "files": [
     "src/",
     "index.d.ts",
-    "examples/cold-chain.js"
+    "examples/cold-chain.js",
+    "LICENSE",
+    "NOTICE"
   ],
   "scripts": {
     "test": "node --test",
